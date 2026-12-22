@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'database/app_database.dart';
 import 'models/habit.dart';
 
+import 'package:flutter/services.dart';
+
 class HabitsPage extends StatefulWidget {
   const HabitsPage({super.key});
 
@@ -23,11 +25,17 @@ class _HabitsPageState extends State<HabitsPage> {
     'S',
     'S',
   ];
-
   @override
   void initState() {
     super.initState();
     _load();
+    AppDatabase.changes.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    AppDatabase.changes.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -54,10 +62,49 @@ class _HabitsPageState extends State<HabitsPage> {
   }
 
   Future<void> _toggle(Habit habit, DateTime day) async {
+    HapticFeedback.lightImpact();
     final key = dayKey(day);
     final isDone = _checkins[habit.id]?.contains(key) ?? false;
     await AppDatabase.instance.setCheckin(habit.id!, key, !isDone);
     await _load();
+  }
+
+  Widget _weekDot(
+    Habit habit,
+    DateTime d,
+    Set<String> days,
+    ColorScheme colors,
+  ) {
+    final isDone = days.contains(dayKey(d));
+
+    return GestureDetector(
+      onTap: () => _toggle(habit, d),
+      child: Column(
+        children: [
+          Text(
+            _weekdayLetters[d.weekday - 1],
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+          const SizedBox(height: 4),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isDone ? colors.primary : colors.surfaceContainerHighest,
+            ),
+            child: AnimatedScale(
+              scale: isDone ? 1 : 0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutBack,
+              child: Icon(Icons.check, size: 16, color: colors.onPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildCard(Habit habit) {
@@ -141,47 +188,29 @@ class _HabitsPageState extends State<HabitsPage> {
                       ],
                     ),
                   ),
-                  doneToday
-                      ? IconButton.filled(
-                          onPressed: () => _toggle(habit, now),
-                          icon: const Icon(Icons.check),
-                        )
-                      : IconButton.outlined(
-                          onPressed: () => _toggle(habit, now),
-                          icon: const Icon(Icons.check),
-                        ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    transitionBuilder: (child, animation) =>
+                        ScaleTransition(scale: animation, child: child),
+                    child: doneToday
+                        ? IconButton.filled(
+                            key: const ValueKey('done'),
+                            onPressed: () => _toggle(habit, now),
+                            icon: const Icon(Icons.check),
+                          )
+                        : IconButton.outlined(
+                            key: const ValueKey('todo'),
+                            onPressed: () => _toggle(habit, now),
+                            icon: const Icon(Icons.check),
+                          ),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  for (final d in week)
-                    GestureDetector(
-                      onTap: () => _toggle(habit, d),
-                      child: Column(
-                        children: [
-                          Text(
-                            _weekdayLetters[d.weekday - 1],
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                          const SizedBox(height: 4),
-                          CircleAvatar(
-                            radius: 14,
-                            backgroundColor: days.contains(dayKey(d))
-                                ? colors.primary
-                                : colors.surfaceContainerHighest,
-                            child: days.contains(dayKey(d))
-                                ? Icon(
-                                    Icons.check,
-                                    size: 16,
-                                    color: colors.onPrimary,
-                                  )
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ),
+                  for (final d in week) _weekDot(habit, d, days, colors),
                 ],
               ),
             ],

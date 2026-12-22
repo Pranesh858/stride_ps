@@ -4,6 +4,7 @@ import 'habits_page.dart';
 import 'money_page.dart';
 import 'tasks_page.dart';
 import 'today_page.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runApp(const StrideApp());
@@ -17,10 +18,9 @@ class StrideApp extends StatelessWidget {
     return MaterialApp(
       title: 'Stride',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ThemeMode.system,
       home: const HomeShell(),
     );
   }
@@ -33,11 +33,37 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell>
+    with SingleTickerProviderStateMixin {
   int _currentIndex = 0;
   int _todayVersion = 0;
+  late final AnimationController _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _fade = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      value: 1,
+    );
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.02),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic));
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
 
   void _goToTab(int index) {
+    if (index != _currentIndex) {
+      _fade.forward(from: 0);
+    }
     setState(() {
       _currentIndex = index;
       if (index == 0) {
@@ -49,14 +75,20 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: [
-          TodayPage(key: ValueKey(_todayVersion), onOpenTab: _goToTab),
-          const MoneyPage(),
-          const TasksPage(),
-          const HabitsPage(),
-        ],
+      body: FadeTransition(
+        opacity: _fade,
+        child: SlideTransition(
+          position: _slide,
+          child: IndexedStack(
+            index: _currentIndex,
+            children: [
+              TodayPage(key: ValueKey(_todayVersion), onOpenTab: _goToTab),
+              const MoneyPage(),
+              const TasksPage(),
+              const HabitsPage(),
+            ],
+          ),
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,

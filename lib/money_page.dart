@@ -4,6 +4,8 @@ import 'models/money_entry.dart';
 import 'add_entry_sheet.dart';
 import 'category_pie.dart';
 import 'database/app_database.dart';
+import 'widgets/animated_number.dart';
+import 'theme/app_theme.dart';
 
 class MoneyPage extends StatefulWidget {
   const MoneyPage({super.key});
@@ -30,11 +32,17 @@ class _MoneyPageState extends State<MoneyPage> {
     'November',
     'December',
   ];
-
   @override
   void initState() {
     super.initState();
     _loadEntries();
+    AppDatabase.changes.addListener(_loadEntries);
+  }
+
+  @override
+  void dispose() {
+    AppDatabase.changes.removeListener(_loadEntries);
+    super.dispose();
   }
 
   Future<void> _loadEntries() async {
@@ -43,6 +51,16 @@ class _MoneyPageState extends State<MoneyPage> {
     setState(() {
       _entries = entries;
     });
+  }
+
+  bool get _isCurrentMonth {
+    final now = DateTime.now();
+    return _month.year == now.year && _month.month == now.month;
+  }
+
+  DateTime _defaultSheetDate() {
+    if (_isCurrentMonth) return DateTime.now();
+    return DateTime(_month.year, _month.month, 1);
   }
 
   void _changeMonth(int delta) {
@@ -55,7 +73,7 @@ class _MoneyPageState extends State<MoneyPage> {
     final MoneyEntry? newEntry = await showModalBottomSheet<MoneyEntry>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => const AddEntrySheet(),
+      builder: (context) => AddEntrySheet(initialDate: _defaultSheetDate()),
     );
 
     if (newEntry != null) {
@@ -112,7 +130,7 @@ class _MoneyPageState extends State<MoneyPage> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               IconButton(
-                onPressed: () => _changeMonth(1),
+                onPressed: _isCurrentMonth ? null : () => _changeMonth(1),
                 icon: const Icon(Icons.chevron_right),
               ),
             ],
@@ -126,8 +144,9 @@ class _MoneyPageState extends State<MoneyPage> {
                 child: Column(
                   children: [
                     const Text('Balance'),
-                    Text(
-                      '₹${balance.toStringAsFixed(0)}',
+
+                    AnimatedNumber(
+                      value: balance,
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 8),
@@ -186,11 +205,16 @@ class _MoneyPageState extends State<MoneyPage> {
               child: ListTile(
                 leading: Icon(
                   e.isExpense ? Icons.arrow_upward : Icons.arrow_downward,
+                  color: e.isExpense ? AppColors.expense : AppColors.income,
                 ),
                 title: Text(e.title),
                 subtitle: Text(e.category),
                 trailing: Text(
                   '${e.isExpense ? '-' : '+'}₹${e.amount.toStringAsFixed(0)}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: e.isExpense ? AppColors.expense : AppColors.income,
+                  ),
                 ),
               ),
             ),

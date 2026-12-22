@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'models/money_entry.dart';
 
 class AddEntrySheet extends StatefulWidget {
-  const AddEntrySheet({super.key});
+  final DateTime initialDate;
+
+  const AddEntrySheet({super.key, required this.initialDate});
 
   @override
   State<AddEntrySheet> createState() => _AddEntrySheetState();
@@ -15,23 +17,66 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
   bool _isExpense = true;
   String _category = 'Food';
   String? _error;
+  late DateTime _date;
 
   final List<String> _categories = [
     'Food',
     'Travel',
     'Bills',
     'Shopping',
-    'Health',
-    'Entertainment',
     'Rent',
     'Other',
   ];
+
+  static const List<String> _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _date = DateUtils.dateOnly(widget.initialDate);
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _amountController.dispose();
     super.dispose();
+  }
+
+  String _dateLabel() {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final diff = today.difference(_date).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    return '${_date.day} ${_months[_date.month - 1]} ${_date.year}';
+  }
+
+  Future<void> _pickDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(today.year - 5),
+      lastDate: today,
+    );
+    if (picked != null) {
+      setState(() {
+        _date = DateUtils.dateOnly(picked);
+      });
+    }
   }
 
   void _save() {
@@ -45,6 +90,18 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
       return;
     }
 
+    // Keep the chosen day, but use the current time of day so that
+    // entries on the same day stay in the order you added them.
+    final now = DateTime.now();
+    final stamp = DateTime(
+      _date.year,
+      _date.month,
+      _date.day,
+      now.hour,
+      now.minute,
+      now.second,
+    );
+
     Navigator.pop(
       context,
       MoneyEntry(
@@ -52,7 +109,7 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
         amount: amount,
         isExpense: _isExpense,
         category: _isExpense ? _category : 'Income',
-        date: DateTime.now(),
+        date: stamp,
       ),
     );
   }
@@ -95,6 +152,15 @@ class _AddEntrySheetState extends State<AddEntrySheet> {
             decoration: const InputDecoration(
               labelText: 'Amount (₹)',
               border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              avatar: const Icon(Icons.calendar_month, size: 18),
+              label: Text(_dateLabel()),
+              onPressed: _pickDate,
             ),
           ),
           if (_isExpense) ...[

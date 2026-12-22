@@ -18,6 +18,13 @@ class _TasksPageState extends State<TasksPage> {
   void initState() {
     super.initState();
     _loadTasks();
+    AppDatabase.changes.addListener(_loadTasks);
+  }
+
+  @override
+  void dispose() {
+    AppDatabase.changes.removeListener(_loadTasks);
+    super.dispose();
   }
 
   Future<void> _loadTasks() async {

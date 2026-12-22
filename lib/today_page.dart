@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'database/app_database.dart';
 import 'models/habit.dart';
 import 'models/task_item.dart';
+import 'widgets/animated_number.dart';
+import 'widgets/fade_slide_in.dart';
 
 class TodayPage extends StatefulWidget {
   final void Function(int tabIndex) onOpenTab;
@@ -45,11 +47,17 @@ class _TodayPageState extends State<TodayPage> {
     'November',
     'December',
   ];
-
   @override
   void initState() {
     super.initState();
     _load();
+    AppDatabase.changes.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    AppDatabase.changes.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -109,16 +117,10 @@ class _TodayPageState extends State<TodayPage> {
       child: Row(
         children: [
           Expanded(
-            child: _Stat(
-              label: 'Spent today',
-              value: '₹${_spentToday.toStringAsFixed(0)}',
-            ),
+            child: _Stat(label: 'Spent today', value: _spentToday),
           ),
           Expanded(
-            child: _Stat(
-              label: 'This month',
-              value: '₹${_spentMonth.toStringAsFixed(0)}',
-            ),
+            child: _Stat(label: 'This month', value: _spentMonth),
           ),
         ],
       ),
@@ -253,9 +255,9 @@ class _TodayPageState extends State<TodayPage> {
                       ],
                     ),
                   ),
-                  _moneyCard(),
-                  _tasksCard(),
-                  _habitsCard(),
+                  FadeSlideIn(index: 0, child: _moneyCard()),
+                  FadeSlideIn(index: 1, child: _tasksCard()),
+                  FadeSlideIn(index: 2, child: _habitsCard()),
                 ],
               ),
             ),
@@ -309,7 +311,7 @@ class _SummaryCard extends StatelessWidget {
 
 class _Stat extends StatelessWidget {
   final String label;
-  final String value;
+  final double value;
 
   const _Stat({required this.label, required this.value});
 
@@ -320,7 +322,10 @@ class _Stat extends StatelessWidget {
       children: [
         Text(label, style: Theme.of(context).textTheme.labelMedium),
         const SizedBox(height: 2),
-        Text(value, style: Theme.of(context).textTheme.headlineSmall),
+        AnimatedNumber(
+          value: value,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
       ],
     );
   }

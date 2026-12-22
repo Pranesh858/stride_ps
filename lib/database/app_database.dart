@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -9,7 +10,14 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
+  /// Goes up by one after every write. Screens listen to it and reload.
+  static final ValueNotifier<int> changes = ValueNotifier<int>(0);
+
   Database? _db;
+
+  void _notify() {
+    changes.value++;
+  }
 
   Future<Database> get database async {
     _db ??= await _open();
@@ -85,25 +93,41 @@ class AppDatabase {
 
   Future<int> insertEntry(MoneyEntry entry) async {
     final db = await database;
-    return db.insert('money_entries', entry.toMap());
+    final id = await db.insert('money_entries', entry.toMap());
+    _notify();
+    return id;
+  }
+
+  /// Saves several entries all-or-nothing, then announces once.
+  Future<void> insertEntries(List<MoneyEntry> entries) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final e in entries) {
+        await txn.insert('money_entries', e.toMap());
+      }
+    });
+    _notify();
   }
 
   Future<List<MoneyEntry>> getEntries() async {
     final db = await database;
-    final rows = await db.query('money_entries', orderBy: 'date DESC');
+    final rows = await db.query('money_entries', orderBy: 'date DESC, id DESC');
     return rows.map((row) => MoneyEntry.fromMap(row)).toList();
   }
 
   Future<void> deleteEntry(int id) async {
     final db = await database;
     await db.delete('money_entries', where: 'id = ?', whereArgs: [id]);
+    _notify();
   }
 
   // ---------- Tasks ----------
 
   Future<int> insertTask(TaskItem task) async {
     final db = await database;
-    return db.insert('tasks', task.toMap());
+    final id = await db.insert('tasks', task.toMap());
+    _notify();
+    return id;
   }
 
   Future<List<TaskItem>> getTasks() async {
@@ -120,18 +144,22 @@ class AppDatabase {
       where: 'id = ?',
       whereArgs: [id],
     );
+    _notify();
   }
 
   Future<void> deleteTask(int id) async {
     final db = await database;
     await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
+    _notify();
   }
 
   // ---------- Habits ----------
 
   Future<int> insertHabit(Habit habit) async {
     final db = await database;
-    return db.insert('habits', habit.toMap());
+    final id = await db.insert('habits', habit.toMap());
+    _notify();
+    return id;
   }
 
   Future<List<Habit>> getHabits() async {
@@ -150,6 +178,7 @@ class AppDatabase {
       );
       await txn.delete('habits', where: 'id = ?', whereArgs: [id]);
     });
+    _notify();
   }
 
   Future<Map<int, Set<String>>> getCheckins() async {
@@ -178,5 +207,6 @@ class AppDatabase {
         whereArgs: [habitId, day],
       );
     }
+    _notify();
   }
 }
