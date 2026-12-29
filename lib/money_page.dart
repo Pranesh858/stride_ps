@@ -6,6 +6,7 @@ import 'category_pie.dart';
 import 'database/app_database.dart';
 import 'widgets/animated_number.dart';
 import 'theme/app_theme.dart';
+import 'widgets/confirm_delete.dart';
 
 class MoneyPage extends StatefulWidget {
   const MoneyPage({super.key});
@@ -84,6 +85,39 @@ class _MoneyPageState extends State<MoneyPage> {
       });
       await _loadEntries();
     }
+  }
+
+  Future<void> _deleteEntry(MoneyEntry e) async {
+    final ok = await confirmDelete(context, '"${e.title}"');
+    if (!ok) return;
+    await AppDatabase.instance.deleteEntry(e.id!);
+  }
+
+  Widget _entryTile(MoneyEntry e) {
+    final color = e.isExpense ? AppColors.expense : AppColors.income;
+
+    return ListTile(
+      leading: Icon(
+        e.isExpense ? Icons.arrow_upward : Icons.arrow_downward,
+        color: color,
+      ),
+      title: Text(e.title),
+      subtitle: Text(e.category),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${e.isExpense ? '-' : '+'}₹${e.amount.toStringAsFixed(0)}',
+            style: TextStyle(fontWeight: FontWeight.w600, color: color),
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, size: 20),
+            tooltip: 'Delete',
+            onPressed: () => _deleteEntry(e),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -186,38 +220,7 @@ class _MoneyPageState extends State<MoneyPage> {
                 child: Text('No entries this month. Tap + to add one.'),
               ),
             ),
-          for (final e in entries)
-            Dismissible(
-              key: ValueKey(e.id),
-              direction: DismissDirection.endToStart,
-              background: Container(
-                color: Colors.red,
-                alignment: Alignment.centerRight,
-                padding: const EdgeInsets.only(right: 20),
-                child: const Icon(Icons.delete, color: Colors.white),
-              ),
-              onDismissed: (_) async {
-                setState(() {
-                  _entries.removeWhere((x) => x.id == e.id);
-                });
-                await AppDatabase.instance.deleteEntry(e.id!);
-              },
-              child: ListTile(
-                leading: Icon(
-                  e.isExpense ? Icons.arrow_upward : Icons.arrow_downward,
-                  color: e.isExpense ? AppColors.expense : AppColors.income,
-                ),
-                title: Text(e.title),
-                subtitle: Text(e.category),
-                trailing: Text(
-                  '${e.isExpense ? '-' : '+'}₹${e.amount.toStringAsFixed(0)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: e.isExpense ? AppColors.expense : AppColors.income,
-                  ),
-                ),
-              ),
-            ),
+          for (final e in entries) _entryTile(e),
         ],
       ),
     );

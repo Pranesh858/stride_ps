@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'add_task_sheet.dart';
 import 'database/app_database.dart';
 import 'models/task_item.dart';
+import 'theme/app_theme.dart';
+import 'widgets/confirm_delete.dart';
 
 class TasksPage extends StatefulWidget {
   const TasksPage({super.key});
@@ -89,46 +91,48 @@ class _TasksPageState extends State<TasksPage> {
     return list;
   }
 
+  Future<void> _deleteTask(TaskItem t) async {
+    final ok = await confirmDelete(context, '"${t.title}"');
+    if (!ok) return;
+    await AppDatabase.instance.deleteTask(t.id!);
+  }
+
   Widget _buildTile(TaskItem t) {
     final overdue =
         !t.isDone && t.dueDate != null && t.dueDate!.isBefore(_today());
 
-    return Dismissible(
-      key: ValueKey(t.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        color: Colors.red,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        child: const Icon(Icons.delete, color: Colors.white),
+    return ListTile(
+      leading: Checkbox(
+        value: t.isDone,
+        onChanged: (v) => _toggleDone(t, v ?? false),
       ),
-      onDismissed: (_) async {
-        setState(() {
-          _tasks.removeWhere((x) => x.id == t.id);
-        });
-        await AppDatabase.instance.deleteTask(t.id!);
-      },
-      child: ListTile(
-        leading: Checkbox(
-          value: t.isDone,
-          onChanged: (v) => _toggleDone(t, v ?? false),
-        ),
-        title: Text(
-          t.title,
-          style: t.isDone
-              ? const TextStyle(
-                  decoration: TextDecoration.lineThrough,
-                  color: Colors.grey,
-                )
-              : null,
-        ),
-        subtitle: t.dueDate == null
-            ? null
-            : Text(
-                _dueLabel(t.dueDate!),
-                style: TextStyle(color: overdue ? Colors.red : null),
-              ),
-        trailing: Icon(Icons.flag, color: _priorityColor(t.priority)),
+      title: Text(
+        t.title,
+        style: t.isDone
+            ? const TextStyle(
+                decoration: TextDecoration.lineThrough,
+                color: Colors.grey,
+              )
+            : null,
+      ),
+      subtitle: t.dueDate == null
+          ? null
+          : Text(
+              t.isDone
+                  ? 'Was due ${t.dueDate!.day}/${t.dueDate!.month}/${t.dueDate!.year}'
+                  : _dueLabel(t.dueDate!),
+              style: TextStyle(color: overdue ? Colors.red : null),
+            ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.flag, color: _priorityColor(t.priority)),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, size: 20),
+            tooltip: 'Delete',
+            onPressed: () => _deleteTask(t),
+          ),
+        ],
       ),
     );
   }

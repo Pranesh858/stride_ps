@@ -5,6 +5,8 @@ import 'models/habit.dart';
 
 import 'package:flutter/services.dart';
 
+import 'widgets/confirm_delete.dart';
+
 class HabitsPage extends StatefulWidget {
   const HabitsPage({super.key});
 
@@ -107,6 +109,16 @@ class _HabitsPageState extends State<HabitsPage> {
     );
   }
 
+  Future<void> _deleteHabit(Habit habit) async {
+    final ok = await confirmDelete(
+      context,
+      '"${habit.name}"',
+      detail: 'Its check-in history will be deleted too.',
+    );
+    if (!ok) return;
+    await AppDatabase.instance.deleteHabit(habit.id!);
+  }
+
   Widget _buildCard(Habit habit) {
     final colors = Theme.of(context).colorScheme;
     final days = _checkins[habit.id] ?? <String>{};
@@ -117,104 +129,71 @@ class _HabitsPageState extends State<HabitsPage> {
       for (int i = 6; i >= 0; i--) DateTime(now.year, now.month, now.day - i),
     ];
 
-    return Dismissible(
-      key: ValueKey(habit.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        color: Colors.red,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      confirmDismiss: (_) async {
-        final result = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Delete "${habit.name}"?'),
-            content: const Text('Its check-in history will be deleted too.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
-        );
-        return result ?? false;
-      },
-      onDismissed: (_) async {
-        setState(() {
-          _habits.removeWhere((x) => x.id == habit.id);
-        });
-        await AppDatabase.instance.deleteHabit(habit.id!);
-      },
-      child: Card(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          habit.name,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.local_fire_department,
-                              size: 18,
-                              color: Colors.orange,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              streak == 1
-                                  ? '1 day streak'
-                                  : '$streak day streak',
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: doneToday
-                        ? IconButton.filled(
-                            key: const ValueKey('done'),
-                            onPressed: () => _toggle(habit, now),
-                            icon: const Icon(Icons.check),
-                          )
-                        : IconButton.outlined(
-                            key: const ValueKey('todo'),
-                            onPressed: () => _toggle(habit, now),
-                            icon: const Icon(Icons.check),
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        habit.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.local_fire_department,
+                            size: 18,
+                            color: Colors.orange,
                           ),
+                          const SizedBox(width: 4),
+                          Text(
+                            streak == 1 ? '1 day streak' : '$streak day streak',
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (final d in week) _weekDot(habit, d, days, colors),
-                ],
-              ),
-            ],
-          ),
+                ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  transitionBuilder: (child, animation) =>
+                      ScaleTransition(scale: animation, child: child),
+                  child: doneToday
+                      ? IconButton.filled(
+                          key: const ValueKey('done'),
+                          onPressed: () => _toggle(habit, now),
+                          icon: const Icon(Icons.check),
+                        )
+                      : IconButton.outlined(
+                          key: const ValueKey('todo'),
+                          onPressed: () => _toggle(habit, now),
+                          icon: const Icon(Icons.check),
+                        ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  tooltip: 'Delete',
+                  onPressed: () => _deleteHabit(habit),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final d in week) _weekDot(habit, d, days, colors),
+              ],
+            ),
+          ],
         ),
       ),
     );

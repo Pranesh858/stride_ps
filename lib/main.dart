@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import 'habits_page.dart';
+import 'home_page.dart';
 import 'money_page.dart';
 import 'tasks_page.dart';
-import 'today_page.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_controller.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ThemeController.load();
   runApp(const StrideApp());
 }
 
@@ -15,13 +18,18 @@ class StrideApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Stride',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
-      home: const HomeShell(),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.mode,
+      builder: (context, mode, _) {
+        return MaterialApp(
+          title: 'Stride',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: mode,
+          home: const HomeShell(),
+        );
+      },
     );
   }
 }
@@ -36,7 +44,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell>
     with SingleTickerProviderStateMixin {
   int _currentIndex = 0;
-  int _todayVersion = 0;
+  int _homeVersion = 0;
   late final AnimationController _fade;
   late final Animation<Offset> _slide;
 
@@ -67,7 +75,7 @@ class _HomeShellState extends State<HomeShell>
     setState(() {
       _currentIndex = index;
       if (index == 0) {
-        _todayVersion++;
+        _homeVersion++;
       }
     });
   }
@@ -82,7 +90,7 @@ class _HomeShellState extends State<HomeShell>
           child: IndexedStack(
             index: _currentIndex,
             children: [
-              TodayPage(key: ValueKey(_todayVersion), onOpenTab: _goToTab),
+              HomePage(key: ValueKey(_homeVersion), onOpenTab: _goToTab),
               const MoneyPage(),
               const TasksPage(),
               const HabitsPage(),
@@ -94,7 +102,11 @@ class _HomeShellState extends State<HomeShell>
         selectedIndex: _currentIndex,
         onDestinationSelected: _goToTab,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.today), label: 'Today'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
           NavigationDestination(
             icon: Icon(Icons.account_balance_wallet),
             label: 'Money',

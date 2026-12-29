@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../models/category_item.dart';
 import '../models/habit.dart';
 import '../models/money_entry.dart';
+import '../models/note.dart';
 import '../models/task_item.dart';
 
 class AppDatabase {
@@ -30,11 +32,13 @@ class AppDatabase {
 
     return openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await _createMoneyTable(db);
         await _createTasksTable(db);
         await _createHabitTables(db);
+        await _createNotesTable(db);
+        await _createCategoriesTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -42,6 +46,17 @@ class AppDatabase {
         }
         if (oldVersion < 3) {
           await _createHabitTables(db);
+        }
+        if (oldVersion < 4) {
+          // Tables created above already include the new columns.
+          if (oldVersion >= 2) {
+            await db.execute('ALTER TABLE tasks ADD COLUMN remind_at TEXT');
+          }
+          if (oldVersion >= 3) {
+            await db.execute('ALTER TABLE habits ADD COLUMN remind_time TEXT');
+          }
+          await _createNotesTable(db);
+          await _createCategoriesTable(db);
         }
       },
     );
@@ -67,7 +82,8 @@ class AppDatabase {
         title TEXT NOT NULL,
         priority INTEGER NOT NULL,
         due_date TEXT,
-        is_done INTEGER NOT NULL
+        is_done INTEGER NOT NULL,
+        remind_at TEXT
       )
     ''');
   }
@@ -77,7 +93,8 @@ class AppDatabase {
       CREATE TABLE habits (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        remind_time TEXT
       )
     ''');
     await db.execute('''
@@ -87,6 +104,34 @@ class AppDatabase {
         PRIMARY KEY (habit_id, day)
       )
     ''');
+  }
+
+  Future<void> _createNotesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        color_index INTEGER NOT NULL,
+        pinned INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createCategoriesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        sort_order INTEGER NOT NULL
+      )
+    ''');
+    const defaults = ['Food', 'Travel', 'Bills', 'Shopping', 'Rent', 'Other'];
+    for (int i = 0; i < defaults.length; i++) {
+      await db.insert('categories', {'name': defaults[i], 'sort_order': i});
+    }
   }
 
   // ---------- Money ----------
@@ -121,6 +166,57 @@ class AppDatabase {
     _notify();
   }
 
+  // ---------- Categories ----------
+
+  Future<List<CategoryItem>> getCategories() async {
+    final db = await database;
+    final rows = await db.query(
+      'categories',
+      orderBy: 'sort_order ASC, id ASC',
+    );
+    return rows.map((row) => CategoryItem.fromMap(row)).toList();
+  }
+
+  Future<void> insertCategory(String name) async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM categories',
+    );
+    final next = (rows.first['next'] as int?) ?? 0;
+    await db.insert('categories', {
+      'name': name,
+      'sort_order': next,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    _notify();
+  }
+
+  /// Renames the category and every entry that used the old name.
+  Future<void> renameCategory(int id, String oldName, String newName) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'categories',
+        {'name': newName},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await txn.update(
+        'money_entries',
+        {'category': newName},
+        where: 'category = ?',
+        whereArgs: [oldName],
+      );
+    });
+    _notify();
+  }
+
+  /// Removes it from the picker. Old entries keep their label.
+  Future<void> deleteCategory(int id) async {
+    final db = await database;
+    await db.delete('categories', where: 'id = ?', whereArgs: [id]);
+    _notify();
+  }
+
   // ---------- Tasks ----------
 
   Future<int> insertTask(TaskItem task) async {
@@ -147,6 +243,17 @@ class AppDatabase {
     _notify();
   }
 
+  Future<void> setTaskReminder(int id, DateTime? at) async {
+    final db = await database;
+    await db.update(
+      'tasks',
+      {'remind_at': at?.toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    _notify();
+  }
+
   Future<void> deleteTask(int id) async {
     final db = await database;
     await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
@@ -166,6 +273,18 @@ class AppDatabase {
     final db = await database;
     final rows = await db.query('habits', orderBy: 'id ASC');
     return rows.map((row) => Habit.fromMap(row)).toList();
+  }
+
+  /// Time of day as "HH:mm", or null to turn the reminder off.
+  Future<void> setHabitReminder(int id, String? hhmm) async {
+    final db = await database;
+    await db.update(
+      'habits',
+      {'remind_time': hhmm},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    _notify();
   }
 
   Future<void> deleteHabit(int id) async {
@@ -207,6 +326,41 @@ class AppDatabase {
         whereArgs: [habitId, day],
       );
     }
+    _notify();
+  }
+
+  // ---------- Notes ----------
+
+  Future<int> insertNote(Note note) async {
+    final db = await database;
+    final id = await db.insert('notes', note.toMap());
+    _notify();
+    return id;
+  }
+
+  Future<void> updateNote(Note note) async {
+    final db = await database;
+    await db.update(
+      'notes',
+      note.toMap(),
+      where: 'id = ?',
+      whereArgs: [note.id],
+    );
+    _notify();
+  }
+
+  Future<List<Note>> getNotes() async {
+    final db = await database;
+    final rows = await db.query(
+      'notes',
+      orderBy: 'pinned DESC, updated_at DESC',
+    );
+    return rows.map((row) => Note.fromMap(row)).toList();
+  }
+
+  Future<void> deleteNote(int id) async {
+    final db = await database;
+    await db.delete('notes', where: 'id = ?', whereArgs: [id]);
     _notify();
   }
 }
